@@ -1,4 +1,4 @@
-import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=15";
+import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=20";
 
 const lobby = document.querySelector("#lobby");
 const room = document.querySelector("#room");
@@ -9,6 +9,8 @@ const popupTitle = document.querySelector("#popup-title");
 const popupDetail = document.querySelector("#popup-detail");
 const popupExtra = document.querySelector("#popup-extra");
 const popupNext = document.querySelector("#popup-next");
+const popupLines = document.querySelector("#popup-lines");
+const popupCount = document.querySelector("#popup-count");
 const peek = document.querySelector("#peek");
 const peekPanel = document.querySelector("#peek-panel");
 const peekValue = document.querySelector("#peek-value");
@@ -18,6 +20,13 @@ const note = document.querySelector("#note");
 const join = document.querySelector("#join");
 
 const SUIT = { s: "♠", h: "♥", d: "♦", c: "♣" };
+
+const ICONS = {
+  tick: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 12.4l3 3 6-6.4"/></svg>`,
+  note: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3.5h8a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/><path d="M9.5 8.5h5M9.5 12h5M9.5 15.5h3"/></svg>`,
+  dev: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V9"/><path d="M12 11L6 5M12 11l6-6"/><path d="M4.5 5H8M16 5h3.5"/></svg>`,
+  eye: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6.5 6.8 12 6.8 21.5 12 21.5 12 17.5 17.2 12 17.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.3"/></svg>`,
+};
 
 const DEAL_GAP = 160;
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -37,6 +46,7 @@ form.addEventListener("submit", (event) => {
 const timeValue = document.querySelector("#time-value");
 const whoPlays = document.querySelector("#who-plays");
 const aiStyle = document.querySelector("#ai-style");
+const yourSeat = document.querySelector("#your-seat");
 const floats = document.querySelector("#floats");
 const floatNodes = new Map();
 let table = "offline";
@@ -47,15 +57,18 @@ form.elements.seconds.addEventListener("input", () => {
 });
 
 form.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-table], button[data-mode], button[data-seats], button[data-style]");
+  const button = event.target.closest("button[data-table], button[data-mode], button[data-seats], button[data-style], button[data-spot]");
   if (!button) return;
-  for (const peer of button.parentElement.querySelectorAll("button")) {
+  const kind = button.dataset.style ? "style" : button.dataset.mode ? "mode" : button.dataset.seats ? "seats" : button.dataset.spot ? "spot" : "table";
+  const group = button.closest(kind === "style" ? ".ai-style" : kind === "spot" ? ".spots" : ".choice");
+  for (const peer of group.querySelectorAll(`button[data-${kind}]`)) {
     peer.setAttribute("aria-pressed", peer === button ? "true" : "false");
   }
   if (button.dataset.table) table = button.dataset.table;
   if (button.dataset.mode) handMode = button.dataset.mode;
   if (button.dataset.seats) form.elements.seats.value = button.dataset.seats;
   if (button.dataset.style) form.elements.aiStyle.value = button.dataset.style;
+  if (button.dataset.spot) form.elements.spot.value = button.dataset.spot;
   applyMode();
 });
 
@@ -238,17 +251,22 @@ function drawFelt() {
     const turn = acting && index === session.seatIndex;
     const yours = turn && seat.you;
     const classes = ["seat", turn ? "turn" : "", yours ? "you-turn" : ""].filter(Boolean).join(" ");
-    return `<div class="${classes}" data-angle="${place.angle}" style="--angle:${place.angle}deg;--drop:${place.drop}px"><div class="seat-name">${name}</div>${hands}</div>`;
+    return `<div class="${classes}" data-angle="${place.angle}" style="--angle:${place.angle}deg;--drop:${place.drop}px"><div class="seat-name">${name}</div><div class="hands">${hands}</div></div>`;
   }).join("");
   felt.innerHTML = `${trayHtml()}${shoeHtml()}<div class="dealer" data-angle="0"><div class="seat-name">Dealer</div><div class="hand">${dealerCards}</div></div><div class="seats" style="--n:${session.seats.length}">${seats}</div>`;
   flyNewCards();
 }
 
 function seatLayout(count) {
-  const step = { 2: 60, 3: 26, 4: 15, 5: 14, 6: 12 }[count] || 0;
+  const span = { 2: 10, 3: 16, 4: 22, 5: 26, 6: 30 }[count] || 0;
+  const step = count > 1 ? span / (count - 1) : 0;
+  const mid = (count - 1) / 2;
   return (index) => {
-    const angle = (index - (count - 1) / 2) * step;
-    return { angle, drop: Math.abs(angle) * 1.15 };
+    const fromCenter = index - mid;
+    const angle = count > 1 ? -fromCenter * step : 0;
+    const depth = mid > 0 ? Math.abs(fromCenter) / mid : 0;
+    const drop = Math.round((1 - depth) * 14);
+    return { angle: Math.round(angle * 10) / 10, drop };
   };
 }
 
@@ -259,10 +277,14 @@ function shoeHtml() {
 }
 
 function trayHtml() {
-  const full = session.decks * 52;
-  const thick = session.discarded <= 0 ? 0 : Math.max(6, Math.round(58 * session.discarded / full));
-  const stack = thick ? `<div class="tray-stack" style="height:${thick}px"></div>` : "";
-  return `<div class="tray"><div class="tray-well">${stack}</div><span class="tray-label">Discard</span></div>`;
+  const decks = session.decks;
+  const full = decks * 52;
+  const fill = full ? Math.min(100, (session.discarded / full) * 100) : 0;
+  const marks = [];
+  for (let deck = decks; deck >= 1; deck -= 1) {
+    marks.push(`<i style="bottom:${(deck / decks) * 100}%"><b>${deck}</b></i>`);
+  }
+  return `<div class="tray" role="img" aria-label="Discard tray for a ${decks}-deck shoe"><div class="tray-box"><div class="tray-cap"></div><div class="tray-window"><div class="tray-stack" style="height:${fill}%"></div><div class="tray-marks">${marks.join("")}</div></div><div class="tray-notch"></div></div></div>`;
 }
 
 function flyNewCards() {
@@ -298,11 +320,14 @@ function drawPopup() {
   const open = quiz || (session.popup && session.coach);
   popup.hidden = !open;
   popupExtra.innerHTML = "";
+  popupLines.innerHTML = "";
+  popupCount.hidden = true;
   if (!open) return;
   popupNext.hidden = quiz;
   if (quiz) {
     popupTitle.textContent = session.quizKind === "true" ? "What's the true count?" : "What's the running count?";
     popupTitle.className = "";
+    popupDetail.hidden = false;
     popupDetail.textContent = "Every card that has come out counts. Use the shoe and the discard tray.";
     const form = document.createElement("form");
     form.innerHTML = `<input name="count" inputmode="numeric" autocomplete="off" aria-label="Count">`;
@@ -314,9 +339,31 @@ function drawPopup() {
     form.elements.count.focus();
     return;
   }
-  popupTitle.textContent = session.coach.title;
-  popupTitle.className = session.coach.ok ? "ok" : "bad";
-  popupDetail.textContent = session.coach.detail;
+  const coach = session.coach;
+  popupTitle.textContent = coach.title;
+  popupTitle.className = coach.ok ? "ok" : "bad";
+  popupDetail.hidden = true;
+  if (coach.move) {
+    popupLines.append(coachLine("tick", coach.move, "move"));
+    popupLines.append(coach.kind === "deviation"
+      ? coachLine("dev", "Deviation", "kind dev")
+      : coachLine("note", "Basic strategy", "kind basic"));
+  }
+  if (coach.info) popupLines.append(coachLine("eye", coach.info, "info"));
+  if (coach.tc != null) {
+    popupCount.hidden = false;
+    popupCount.textContent = `TC ${coach.tc > 0 ? `+${coach.tc}` : coach.tc}`;
+  }
+}
+
+function coachLine(icon, label, className) {
+  const row = document.createElement("div");
+  row.className = `coach-line ${className}`;
+  row.innerHTML = ICONS[icon];
+  const text = document.createElement("span");
+  text.textContent = label;
+  row.append(text);
+  return row;
 }
 
 function drawActions() {
@@ -370,6 +417,7 @@ function readForm() {
     seconds: clamp(Number(data.get("seconds")), 3, 15),
     mode,
     aiStyle: data.get("aiStyle") === "cc" ? "cc" : "n",
+    spot: data.get("spot") || "any",
   };
 }
 
@@ -377,8 +425,16 @@ function applyMode() {
   const multi = Number(form.elements.seats.value) > 1;
   const offline = table === "offline";
   const ai = offline && multi && handMode === "ai";
-  whoPlays.hidden = !(offline && multi);
-  aiStyle.hidden = !ai;
+  const open = offline && multi;
+  whoPlays.classList.toggle("open", open);
+  const showSpot = open && handMode === "ai";
+  yourSeat.classList.toggle("open", showSpot);
+  syncSpot(Number(form.elements.seats.value), showSpot);
+  aiStyle.toggleAttribute("aria-hidden", !ai);
+  for (const button of whoPlays.querySelectorAll("button")) {
+    const tucked = button.dataset.style && !ai;
+    button.tabIndex = open && !tucked ? 0 : -1;
+  }
   join.disabled = !offline;
   join.textContent = offline ? "Sit down" : "Coming soon";
   if (!offline) {
@@ -386,6 +442,18 @@ function applyMode() {
     return;
   }
   form.elements.mode.value = !multi || handMode === "all" ? "all" : "ai";
+}
+
+function syncSpot(max, show) {
+  let spot = form.elements.spot.value;
+  if (spot !== "any" && Number(spot) > max) spot = "any";
+  form.elements.spot.value = spot;
+  for (const button of yourSeat.querySelectorAll("[data-spot]")) {
+    const over = button.dataset.spot !== "any" && Number(button.dataset.spot) > max;
+    button.hidden = over;
+    button.tabIndex = show && !over ? 0 : -1;
+    button.setAttribute("aria-pressed", button.dataset.spot === spot ? "true" : "false");
+  }
 }
 
 function clamp(n, lo, hi) {

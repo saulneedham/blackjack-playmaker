@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>C3</title>
-  <link rel="stylesheet" href="table.css?v=16">
+  <link rel="stylesheet" href="table.css?v=22">
 </head>
 <body>
   <section id="lobby">
@@ -14,6 +14,7 @@
       <input type="hidden" name="mode" value="all">
       <input type="hidden" name="seats" value="1">
       <input type="hidden" name="aiStyle" value="n">
+      <input type="hidden" name="spot" value="any">
 
       <fieldset>
         <legend>Mode</legend>
@@ -33,14 +34,34 @@
           <button type="button" data-seats="5">5</button>
           <button type="button" data-seats="6">6</button>
         </div>
-        <div id="who-plays" hidden>
-          <div class="choice who">
-            <button type="button" data-mode="all">Play all hands</button>
-            <button type="button" data-mode="ai" aria-pressed="true">AI players</button>
+        <div id="who-plays">
+          <div class="who-clip">
+            <div class="choice who">
+              <button type="button" data-mode="all">Play all hands</button>
+              <div class="ai-seat">
+                <button type="button" data-mode="ai" aria-pressed="true">AI players</button>
+                <div class="ai-style" id="ai-style">
+                  <button type="button" data-style="n" aria-pressed="true" title="Normal play" tabindex="-1">N</button>
+                  <button type="button" data-style="cc" title="Card counter" tabindex="-1">CC</button>
+                </div>
+              </div>
+            </div>
           </div>
-          <div class="ai-style" id="ai-style" hidden>
-            <button type="button" data-style="n" aria-pressed="true" title="Normal play">N</button>
-            <button type="button" data-style="cc" title="Card counter">CC</button>
+        </div>
+        <div id="your-seat">
+          <div class="who-clip">
+            <div class="spot">
+              <span class="spot-label">Your seat</span>
+              <div class="choice spots">
+                <button type="button" data-spot="any" aria-pressed="true">Any</button>
+                <button type="button" data-spot="1">1</button>
+                <button type="button" data-spot="2">2</button>
+                <button type="button" data-spot="3">3</button>
+                <button type="button" data-spot="4">4</button>
+                <button type="button" data-spot="5">5</button>
+                <button type="button" data-spot="6">6</button>
+              </div>
+            </div>
           </div>
         </div>
       </fieldset>
@@ -76,7 +97,9 @@
       <div id="floats"></div>
       <div id="popup" hidden>
         <div class="popup-card">
+          <p id="popup-count" class="tc-note" hidden></p>
           <h2 id="popup-title"></h2>
+          <div id="popup-lines"></div>
           <p id="popup-detail"></p>
           <div id="popup-extra"></div>
           <button id="popup-next" type="button">Continue</button>
@@ -86,6 +109,6 @@
     <div id="actions"></div>
     <p class="keys">Keys: H S D P R, and Y or N for insurance</p>
   </section>
-  <script type="module" src="main.js?v=15"></script>
+  <script type="module" src="main.js?v=20"></script>
 </body>
 </html>

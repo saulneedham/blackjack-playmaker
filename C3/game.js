@@ -1,4 +1,4 @@
-import { insuranceCall, isPair, recommend, tag, total } from "./strategy.js";
+import { insuranceCall, isPair, recommend, tag, total } from "./strategy.js?v=2";
 
 const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K"];
 const SUITS = ["s", "h", "d", "c"];
@@ -38,6 +38,8 @@ export function createSession(options) {
     heldPhase: null,
     heldDeal: false,
     aiStyle: options.aiStyle === "cc" ? "cc" : "n",
+    spot: options.spot,
+    sat: null,
     floats: [],
     floatSeq: 0,
     stats: { plays: 0, right: 0, counts: 0, countsRight: 0 },
@@ -53,9 +55,10 @@ export function deal(session) {
   else session.note = "";
   const seats = [];
   const playAll = session.mode === "all";
+  if (session.sat == null) session.sat = seatSpot(session);
   for (let i = 0; i < session.seatsWanted; i++) {
     seats.push({
-      you: playAll || i === session.seatsWanted - 1,
+      you: playAll || i === session.sat,
       hands: [],
       handIndex: 0,
       insurance: 0,
@@ -124,6 +127,10 @@ export function answerInsurance(session, take, forced = false) {
   const taking = forced ? call.take : take;
   hold(session, "insurance", () => {
     grade(session, forced ? false : taking === call.take, forced, call.text);
+    session.coach.move = call.move;
+    session.coach.kind = call.kind;
+    session.coach.info = forced ? `Played for you. ${call.info}` : call.info;
+    session.coach.tc = call.tc;
     if (taking) {
       for (const seat of session.seats) {
         if (!seat.you) continue;
@@ -152,9 +159,12 @@ export function answerQuiz(session, raw) {
   session.coach = {
     ok,
     title: ok ? "Count is right" : "Count is off",
-    detail: askingTrue
+    move: "",
+    kind: "",
+    info: askingTrue
       ? `True count is ${signed(truth)}. Running count ${signed(running)} divided by ${decksLeft.toFixed(1)} decks left.`
       : `Running count is ${signed(running)}.`,
+    tc: truth,
   };
   session.quizAt = session.dealt;
   session.quizEvery = 20 + Math.floor(Math.random() * 21);
@@ -245,7 +255,10 @@ function peek(session) {
       session.coach = {
         ok: true,
         title: "Dealer blackjack",
-        detail: "The hole card makes blackjack. No play on this hand.",
+        move: "",
+        kind: "",
+        info: "The hole card makes blackjack. No play on this hand.",
+        tc: trueCount(session),
       };
       session.popup = true;
     }
@@ -506,11 +519,23 @@ function legalMap(flags) {
 function grade(session, ok, forced, detail) {
   session.stats.plays += 1;
   if (ok) session.stats.right += 1;
+  const pending = session.pending;
+  const info = pending?.info || detail;
   session.coach = {
     ok: forced ? false : ok,
     title: forced ? "Time" : ok ? "Correct" : "Not this one",
-    detail: forced ? `Played for you. ${detail}` : detail,
+    move: pending?.move || "",
+    kind: pending?.kind || "",
+    info: forced && pending?.info ? `Played for you. ${pending.info}` : info,
+    tc: pending?.tc ?? null,
   };
+}
+
+function seatSpot(session) {
+  const n = session.seatsWanted;
+  const picked = Number(session.spot);
+  if (picked >= 1 && picked <= n) return picked - 1;
+  return Math.floor(Math.random() * n);
 }
 
 function shuffle(session) {

@@ -92,16 +92,18 @@ export function isPair(cards) {
 
 export function insuranceCall(tc) {
   const take = tc >= 3;
-  const text = take
-    ? `Take insurance. The index is +3. True count is ${signed(tc)}.`
-    : `Decline insurance. The index is +3. True count is ${signed(tc)}.`;
-  return { take, text };
+  const move = take ? "Take" : "Decline";
+  const kind = take ? "deviation" : "basic";
+  const info = "The index is +3.";
+  const text = `${move} insurance. ${info} True count is ${signed(tc)}.`;
+  return { take, text, move, kind, info, tc };
 }
 
 export function recommend(cards, upRank, tc, rules, flags) {
   const hand = total(cards);
   if (hand.bust || hand.sum >= 21) {
-    return { action: "S", text: hand.bust ? "Bust." : "21.", deviation: false };
+    const info = hand.bust ? "Bust." : "21.";
+    return { action: "S", text: info, deviation: false, move: "Stand", kind: "basic", info, tc };
   }
 
   let cell;
@@ -121,12 +123,8 @@ export function recommend(cards, upRank, tc, rules, flags) {
   }
 
   const picked = resolve(cell, tc, rules, flags);
-  const countedSurrender = picked.why === "surrender" && cell.surrender && cell.surrender.min > -99;
-  return {
-    action: picked.action,
-    text: explain(cards, upRank, tc, cell, picked),
-    deviation: picked.why === "index" || countedSurrender,
-  };
+  const told = explain(cards, upRank, tc, cell, picked);
+  return { action: picked.action, deviation: told.kind === "deviation", ...told };
 }
 
 function resolve(cell, tc, rules, flags) {
@@ -151,12 +149,17 @@ function resolve(cell, tc, rules, flags) {
 
 function explain(cards, upRank, tc, cell, picked) {
   const spot = `${handName(cards)} against ${face(upRank)}.`;
+  const move = NAMES[picked.action];
+  const indexedSurrender = picked.why === "surrender" && cell.surrender && cell.surrender.min > -99;
+  const kind = picked.why === "index" || indexedSurrender ? "deviation" : "basic";
+  const departure = picked.why === "index" ? ` Departure ${cell.dev.op} ${signed(cell.dev.n)}.` : "";
+  const surrenderAt = indexedSurrender ? ` Surrender at ${signed(cell.surrender.min)} or higher.` : "";
+  const info = `${spot}${departure}${surrenderAt}`;
   const count = `True count is ${signed(tc)}.`;
-  if (picked.why === "surrender") return `Surrender. ${spot} ${count}`;
-  if (picked.why === "index") {
-    return `${NAMES[picked.action]}. ${spot} Departure ${cell.dev.op} ${signed(cell.dev.n)}. ${count}`;
-  }
-  return `${NAMES[picked.action]}. Basic strategy. ${spot} ${count}`;
+  const text = kind === "deviation"
+    ? `${move}. ${info} ${count}`
+    : `${move}. Basic strategy. ${spot} ${count}`;
+  return { text, move, kind, info, tc };
 }
 
 function handName(cards) {
