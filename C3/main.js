@@ -1,0 +1,303 @@
+import { act, answerInsurance, answerQuiz, createSession, deal, tick } from "./game.js?v=12";
+
+const lobby = document.querySelector("#lobby");
+const room = document.querySelector("#room");
+const form = document.querySelector("#sit");
+const felt = document.querySelector("#felt");
+const coach = document.querySelector("#coach");
+const actions = document.querySelector("#actions");
+const stats = document.querySelector("#stats");
+const clock = document.querySelector("#clock");
+const note = document.querySelector("#note");
+const join = document.querySelector("#join");
+
+const SUIT = { s: "♠", h: "♥", d: "♦", c: "♣" };
+
+const DEAL_GAP = 160;
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const flown = new Set();
+
+let session = null;
+let seen = -1;
+let last = 0;
+let frame = 0;
+let actionsLocked = null;
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  sit(readForm());
+});
+
+const timeValue = document.querySelector("#time-value");
+const whoPlays = document.querySelector("#who-plays");
+let table = "offline";
+let handMode = "ai";
+
+form.elements.seconds.addEventListener("input", () => {
+  timeValue.textContent = `${form.elements.seconds.value}s`;
+});
+
+form.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-table], button[data-mode], button[data-seats]");
+  if (!button) return;
+  for (const peer of button.parentElement.querySelectorAll("button")) {
+    peer.setAttribute("aria-pressed", peer === button ? "true" : "false");
+  }
+  if (button.dataset.table) table = button.dataset.table;
+  if (button.dataset.mode) handMode = button.dataset.mode;
+  if (button.dataset.seats) form.elements.seats.value = button.dataset.seats;
+  applyMode();
+});
+
+applyMode();
+
+document.querySelector("#leave").addEventListener("click", () => {
+  cancelAnimationFrame(frame);
+  session = null;
+  room.hidden = true;
+  lobby.hidden = false;
+});
+
+actions.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || !session) return;
+  if (button.dataset.act === "count") {
+    submitCount();
+    return;
+  }
+  press(button.dataset.act);
+});
+
+actions.addEventListener("submit", (event) => {
+  event.preventDefault();
+  submitCount();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (!session || event.target instanceof HTMLInputElement) {
+    if (event.key === "Enter" && session?.phase === "quiz") submitCount();
+    return;
+  }
+  const key = event.key.toLowerCase();
+  const map = { h: "H", s: "S", d: "D", p: "P", r: "R", y: "I", n: "N" };
+  if (map[key]) press(map[key]);
+});
+
+function sit(options) {
+  if (options.mode === "online") return;
+  session = createSession(options);
+  seen = -1;
+  actionsLocked = null;
+  flown.clear();
+  lobby.hidden = true;
+  room.hidden = false;
+  deal(session);
+  last = performance.now();
+  frame = requestAnimationFrame(loop);
+}
+
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (reduceMotion) session.flight = 0;
+  tick(session, dt);
+  render();
+  frame = requestAnimationFrame(loop);
+}
+
+function press(action) {
+  if (session.flight > 0 || session.phase === "pause") return;
+  if (session.phase === "insurance") {
+    if (action === "I" || action === "N") answerInsurance(session, action === "I");
+    return;
+  }
+  if (session.phase === "act") act(session, action);
+}
+
+function submitCount() {
+  const field = actions.querySelector("input");
+  if (!field) return;
+  answerQuiz(session, field.value.trim());
+}
+
+function render() {
+  const flying = session.flight > 0;
+  const timed = !flying && (session.phase === "act" || session.phase === "insurance" || session.phase === "quiz" || session.phase === "pause");
+  clock.textContent = timed ? String(Math.max(0, Math.ceil(session.clock))) : "";
+  clock.classList.toggle("urgent", timed && session.clock <= 2);
+  const locked = flying || session.phase === "pause";
+  if (session.rev !== seen) {
+    seen = session.rev;
+    const { plays, right, counts, countsRight } = session.stats;
+    stats.textContent = `Plays ${right}/${plays} · Count ${countsRight}/${counts} · ${money(session.bank)}`;
+    note.textContent = session.note;
+    drawFelt();
+    drawCoach();
+    drawActions();
+  } else if (locked !== actionsLocked) {
+    drawActions();
+  }
+  actionsLocked = locked;
+}
+
+function drawFelt() {
+  const dealerCards = session.dealer.map((card, index) => {
+    const hidden = index === 1 && session.hole !== "seen";
+    return cardHtml(card, hidden);
+  }).join("");
+  const layout = seatLayout(session.seats.length);
+  const seats = session.seats.map((seat, index) => {
+    const place = layout(index);
+    const hands = seat.hands.map((hand) => {
+      const cards = hand.cards.map((card) => cardHtml(card, false)).join("");
+      const mark = hand.outcome ? `<span class="outcome">${hand.outcome}</span>` : "";
+      return `<div class="hand">${cards}${mark}</div>`;
+    }).join("");
+    const alone = session.seats.filter((item) => item.you).length === 1;
+    const name = seat.you && alone ? "You" : `Seat ${index + 1}`;
+    const turn = seat.you && index === session.seatIndex && (session.phase === "act" || session.phase === "insurance");
+    return `<div class="seat${turn ? " turn" : ""}" data-angle="${place.angle}" style="--angle:${place.angle}deg;--drop:${place.drop}px"><div class="seat-name">${name}</div>${hands}</div>`;
+  }).join("");
+  felt.innerHTML = `${shoeHtml()}<div class="dealer" data-angle="0"><div class="seat-name">Dealer</div><div class="hand">${dealerCards}</div></div><div class="seats" style="--n:${session.seats.length}">${seats}</div>`;
+  flyNewCards();
+}
+
+function seatLayout(count) {
+  const step = { 2: 60, 3: 26, 4: 15, 5: 14, 6: 12 }[count] || 0;
+  return (index) => {
+    const angle = (index - (count - 1) / 2) * step;
+    return { angle, drop: Math.abs(angle) * 1.15 };
+  };
+}
+
+function shoeHtml() {
+  const left = session.shoe.length;
+  const thick = Math.max(12, Math.round(52 * left / (session.decks * 52)));
+  return `<div class="shoe"><div class="shoe-stack" id="shoe-stack" style="height:${thick}px"></div><span class="shoe-count">${left}</span></div>`;
+}
+
+function flyNewCards() {
+  const fresh = [...felt.querySelectorAll("[data-dealt]")]
+    .filter((el) => !flown.has(el.dataset.dealt))
+    .sort((a, b) => Number(a.dataset.dealt) - Number(b.dataset.dealt));
+  if (reduceMotion) {
+    for (const el of fresh) flown.add(el.dataset.dealt);
+    return;
+  }
+  const stack = felt.querySelector("#shoe-stack");
+  if (!stack) return;
+  const origin = stack.getBoundingClientRect();
+  const ox = origin.left + origin.width / 2;
+  const oy = origin.top + origin.height / 2;
+  fresh.forEach((el, i) => {
+    const box = el.getBoundingClientRect();
+    const dx = ox - (box.left + box.width / 2);
+    const dy = oy - (box.top + box.height / 2);
+    const angle = Number(el.closest("[data-angle]")?.dataset.angle || 0) * Math.PI / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    el.style.setProperty("--dx", `${dx * cos + dy * sin}px`);
+    el.style.setProperty("--dy", `${-dx * sin + dy * cos}px`);
+    el.style.animationDelay = `${i * DEAL_GAP}ms`;
+    el.classList.add("dealing");
+    flown.add(el.dataset.dealt);
+  });
+}
+
+function drawCoach() {
+  if (!session.coach) {
+    coach.innerHTML = `<p class="quiet">Play the count, then the hand.</p>`;
+    return;
+  }
+  coach.className = session.coach.ok ? "ok" : "bad";
+  coach.innerHTML = "";
+  const title = document.createElement("strong");
+  const detail = document.createElement("span");
+  title.textContent = session.coach.title;
+  detail.textContent = session.coach.detail;
+  coach.append(title, detail);
+}
+
+function drawActions() {
+  actions.innerHTML = "";
+  const waiting = session.phase === "pause" || session.flight > 0;
+  const deciding = session.phase === "pause" ? session.pauseFrom : session.phase;
+  if (deciding === "insurance") {
+    actions.append(button("Take", "I", waiting), button("Decline", "N", waiting));
+    return;
+  }
+  if (deciding === "act") {
+    const legal = session.pending.legal;
+    actions.append(
+      button("Hit", "H", waiting || !legal.H),
+      button("Stand", "S", waiting || !legal.S),
+      button("Double", "D", waiting || !legal.D),
+      button("Split", "P", waiting || !legal.P),
+      button("Surrender", "R", waiting || !legal.R),
+    );
+    return;
+  }
+  if (session.phase === "quiz") {
+    const quiz = document.createElement("form");
+    quiz.innerHTML = `<label>Running count <input name="count" inputmode="numeric" autocomplete="off"></label>`;
+    const submit = button("Answer", "count");
+    submit.type = "submit";
+    quiz.append(submit);
+    actions.append(quiz);
+    quiz.elements.count.focus();
+  }
+}
+
+function button(label, action, disabled = false) {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.dataset.act = action;
+  node.textContent = label;
+  node.disabled = disabled;
+  return node;
+}
+
+function cardHtml(card, hidden) {
+  const dealt = card && card.dealt ? ` data-dealt="${card.dealt}"` : "";
+  if (hidden || !card) return `<div class="card back"${dealt}></div>`;
+  const red = card.suit === "h" || card.suit === "d";
+  const rank = card.rank === "T" ? "10" : card.rank;
+  return `<div class="card${red ? " red" : ""}"${dealt}><b>${rank}</b><i>${SUIT[card.suit]}</i></div>`;
+}
+
+function readForm() {
+  const data = new FormData(form);
+  const chosen = data.get("mode");
+  const mode = chosen === "all" || chosen === "online" || chosen === "ai" ? chosen : "ai";
+  return {
+    decks: 6,
+    s17: true,
+    das: true,
+    surrender: true,
+    seats: clamp(Number(data.get("seats")), 1, 6),
+    seconds: clamp(Number(data.get("seconds")), 3, 15),
+    mode,
+  };
+}
+
+function applyMode() {
+  const multi = Number(form.elements.seats.value) > 1;
+  const offline = table === "offline";
+  whoPlays.hidden = !(offline && multi);
+  join.disabled = !offline;
+  join.textContent = offline ? "Sit down" : "Coming soon";
+  if (!offline) {
+    form.elements.mode.value = "online";
+    return;
+  }
+  form.elements.mode.value = !multi || handMode === "all" ? "all" : "ai";
+}
+
+function clamp(n, lo, hi) {
+  if (Number.isNaN(n)) return lo;
+  return Math.min(hi, Math.max(lo, n));
+}
+
+function money(n) {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>C3</title>
+  <link rel="stylesheet" href="table.css?v=12">
+</head>
+<body>
+  <section id="lobby">
+    <form id="sit">
+      <h1>C3</h1>
+      <p class="sub">Card Counting Companion</p>
+      <input type="hidden" name="mode" value="all">
+      <input type="hidden" name="seats" value="1">
+
+      <fieldset>
+        <legend>Mode</legend>
+        <div class="choice modes">
+          <button type="button" data-table="offline" aria-pressed="true">Offline</button>
+          <button type="button" data-table="online">Online</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Seats</legend>
+        <div class="choice seats">
+          <button type="button" data-seats="1" aria-pressed="true">1</button>
+          <button type="button" data-seats="2">2</button>
+          <button type="button" data-seats="3">3</button>
+          <button type="button" data-seats="4">4</button>
+          <button type="button" data-seats="5">5</button>
+          <button type="button" data-seats="6">6</button>
+        </div>
+        <div class="choice who" id="who-plays" hidden>
+          <button type="button" data-mode="all">Play all hands</button>
+          <button type="button" data-mode="ai" aria-pressed="true">AI players</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Decision time</legend>
+        <label class="slider">
+          <input type="range" name="seconds" min="3" max="15" value="5" step="1">
+          <output id="time-value">5s</output>
+        </label>
+      </fieldset>
+
+      <button type="submit" id="join">Sit down</button>
+    </form>
+  </section>
+
+  <section id="room" hidden>
+    <header>
+      <strong>C3</strong>
+      <span id="stats"></span>
+      <span id="clock"></span>
+      <button id="leave" type="button">Leave</button>
+    </header>
+    <div id="rail"><span id="note"></span></div>
+    <div id="felt"></div>
+    <div id="coach"></div>
+    <div id="actions"></div>
+    <p class="keys">Keys: H S D P R, and Y or N for insurance</p>
+  </section>
+  <script type="module" src="main.js?v=12"></script>
+</body>
+</html>
