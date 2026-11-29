@@ -175,6 +175,11 @@ export function tick(session, dt) {
     }
     return;
   }
+  if (session.phase === "ai") {
+    session.wait -= dt;
+    if (session.wait <= 0) playAiOnce(session);
+    return;
+  }
   if (session.phase === "show") {
     session.clock -= dt;
     if (session.clock <= 0) afterPause(session);
@@ -251,7 +256,10 @@ function advance(session) {
   while (session.seatIndex < session.seats.length) {
     const seat = session.seats[session.seatIndex];
     if (!seat.you) {
-      playSeat(session, seat);
+      if (nextLiveHand(session, seat)) {
+        beginAi(session);
+        return;
+      }
       session.seatIndex += 1;
       session.handCursor = 0;
       continue;
@@ -281,14 +289,32 @@ function continueHero(session, seat) {
   advance(session);
 }
 
-function playSeat(session, seat) {
-  for (let i = 0; i < seat.hands.length; i++) {
-    while (seat.hands[i].status === "play") {
-      const hand = seat.hands[i];
-      const choice = recommend(hand.cards, session.dealer[0].rank, trueCount(session), session.rules, flagsFor(session, seat, hand));
-      apply(session, seat, i, choice.action);
-    }
+function nextLiveHand(session, seat) {
+  while (session.handCursor < seat.hands.length && seat.hands[session.handCursor].status !== "play") {
+    session.handCursor += 1;
   }
+  return session.handCursor < seat.hands.length;
+}
+
+function beginAi(session) {
+  session.phase = "ai";
+  session.wait = 1 + Math.random() * 2;
+  markFlight(session);
+  session.rev += 1;
+}
+
+function playAiOnce(session) {
+  const seat = session.seats[session.seatIndex];
+  const index = session.handCursor;
+  const hand = seat.hands[index];
+  const choice = recommend(hand.cards, session.dealer[0].rank, trueCount(session), session.rules, flagsFor(session, seat, hand));
+  apply(session, seat, index, choice.action);
+  if (hand.status === "play") {
+    beginAi(session);
+    return;
+  }
+  session.handCursor += 1;
+  advance(session);
 }
 
 function playDealer(session) {

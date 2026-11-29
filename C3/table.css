@@ -338,7 +338,25 @@ header { position: relative; }
   transform-origin: top center;
 }
 
-.seat.turn .seat-name { color: #f2d48a; }
+.seat.turn .seat-name {
+  color: #f2d48a;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.seat.turn .hand {
+  filter: drop-shadow(0 0 8px rgba(242, 212, 138, 0.9));
+}
+
+.seat.you-turn { z-index: 4; }
+
+.seat.you-turn .seat-name {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  margin-bottom: 8px;
+}
 
 .seat-name {
   font-size: 12px;

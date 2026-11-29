@@ -1,4 +1,4 @@
-import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=13";
+import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=14";
 
 const lobby = document.querySelector("#lobby");
 const room = document.querySelector("#room");
@@ -197,8 +197,12 @@ function drawFelt() {
     }).join("");
     const alone = session.seats.filter((item) => item.you).length === 1;
     const name = seat.you && alone ? "You" : `Seat ${index + 1}`;
-    const turn = seat.you && index === session.seatIndex && (session.phase === "act" || session.phase === "insurance");
-    return `<div class="seat${turn ? " turn" : ""}" data-angle="${place.angle}" style="--angle:${place.angle}deg;--drop:${place.drop}px"><div class="seat-name">${name}</div>${hands}</div>`;
+    const acting = session.phase === "ai" || session.phase === "act" || session.phase === "insurance"
+      || (session.phase === "pause" && (session.pauseFrom === "act" || session.pauseFrom === "insurance"));
+    const turn = acting && index === session.seatIndex;
+    const yours = turn && seat.you;
+    const classes = ["seat", turn ? "turn" : "", yours ? "you-turn" : ""].filter(Boolean).join(" ");
+    return `<div class="${classes}" data-angle="${place.angle}" style="--angle:${place.angle}deg;--drop:${place.drop}px"><div class="seat-name">${name}</div>${hands}</div>`;
   }).join("");
   felt.innerHTML = `${trayHtml()}${shoeHtml()}<div class="dealer" data-angle="0"><div class="seat-name">Dealer</div><div class="hand">${dealerCards}</div></div><div class="seats" style="--n:${session.seats.length}">${seats}</div>`;
   flyNewCards();
