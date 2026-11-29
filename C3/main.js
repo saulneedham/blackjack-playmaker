@@ -1,4 +1,4 @@
-import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=20";
+import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=21";
 
 const lobby = document.querySelector("#lobby");
 const room = document.querySelector("#room");
@@ -46,7 +46,6 @@ form.addEventListener("submit", (event) => {
 const timeValue = document.querySelector("#time-value");
 const whoPlays = document.querySelector("#who-plays");
 const aiStyle = document.querySelector("#ai-style");
-const yourSeat = document.querySelector("#your-seat");
 const floats = document.querySelector("#floats");
 const floatNodes = new Map();
 let table = "offline";
@@ -57,10 +56,10 @@ form.elements.seconds.addEventListener("input", () => {
 });
 
 form.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-table], button[data-mode], button[data-seats], button[data-style], button[data-spot]");
+  const button = event.target.closest("button[data-table], button[data-mode], button[data-seats], button[data-style]");
   if (!button) return;
-  const kind = button.dataset.style ? "style" : button.dataset.mode ? "mode" : button.dataset.seats ? "seats" : button.dataset.spot ? "spot" : "table";
-  const group = button.closest(kind === "style" ? ".ai-style" : kind === "spot" ? ".spots" : ".choice");
+  const kind = button.dataset.style ? "style" : button.dataset.mode ? "mode" : button.dataset.seats ? "seats" : "table";
+  const group = button.closest(kind === "style" ? ".ai-style" : ".choice");
   for (const peer of group.querySelectorAll(`button[data-${kind}]`)) {
     peer.setAttribute("aria-pressed", peer === button ? "true" : "false");
   }
@@ -68,7 +67,6 @@ form.addEventListener("click", (event) => {
   if (button.dataset.mode) handMode = button.dataset.mode;
   if (button.dataset.seats) form.elements.seats.value = button.dataset.seats;
   if (button.dataset.style) form.elements.aiStyle.value = button.dataset.style;
-  if (button.dataset.spot) form.elements.spot.value = button.dataset.spot;
   applyMode();
 });
 
@@ -181,7 +179,8 @@ function render() {
   const locked = flying || session.phase === "pause" || cover;
   if (session.rev !== seen) {
     seen = session.rev;
-    note.textContent = session.note;
+    const asking = session.phase === "insurance" || (session.phase === "pause" && session.pauseFrom === "insurance");
+    note.textContent = asking ? "Insurance?" : session.note;
     drawFelt();
     drawPopup();
     drawActions();
@@ -250,7 +249,7 @@ function drawFelt() {
       || (session.phase === "pause" && (session.pauseFrom === "act" || session.pauseFrom === "insurance"));
     const turn = acting && index === session.seatIndex;
     const yours = turn && seat.you;
-    const classes = ["seat", turn ? "turn" : "", yours ? "you-turn" : ""].filter(Boolean).join(" ");
+    const classes = ["seat", seat.you ? "you" : "", turn ? "turn" : "", yours ? "you-turn" : ""].filter(Boolean).join(" ");
     return `<div class="${classes}" data-angle="${place.angle}" style="--angle:${place.angle}deg;--drop:${place.drop}px"><div class="seat-name">${name}</div><div class="hands">${hands}</div></div>`;
   }).join("");
   felt.innerHTML = `${trayHtml()}${shoeHtml()}<div class="dealer" data-angle="0"><div class="seat-name">Dealer</div><div class="hand">${dealerCards}</div></div><div class="seats" style="--n:${session.seats.length}">${seats}</div>`;
@@ -371,7 +370,10 @@ function drawActions() {
   const waiting = session.phase === "pause" || session.flight > 0;
   const deciding = session.phase === "pause" ? session.pauseFrom : session.phase;
   if (deciding === "insurance") {
-    actions.append(button("Take", "I", waiting), button("Decline", "N", waiting));
+    const ask = document.createElement("p");
+    ask.className = "ask";
+    ask.textContent = "Insurance?";
+    actions.append(ask, button("Take", "I", waiting), button("Decline", "N", waiting));
     return;
   }
   if (deciding === "act") {
@@ -417,7 +419,6 @@ function readForm() {
     seconds: clamp(Number(data.get("seconds")), 3, 15),
     mode,
     aiStyle: data.get("aiStyle") === "cc" ? "cc" : "n",
-    spot: data.get("spot") || "any",
   };
 }
 
@@ -427,9 +428,6 @@ function applyMode() {
   const ai = offline && multi && handMode === "ai";
   const open = offline && multi;
   whoPlays.classList.toggle("open", open);
-  const showSpot = open && handMode === "ai";
-  yourSeat.classList.toggle("open", showSpot);
-  syncSpot(Number(form.elements.seats.value), showSpot);
   aiStyle.toggleAttribute("aria-hidden", !ai);
   for (const button of whoPlays.querySelectorAll("button")) {
     const tucked = button.dataset.style && !ai;
@@ -442,18 +440,6 @@ function applyMode() {
     return;
   }
   form.elements.mode.value = !multi || handMode === "all" ? "all" : "ai";
-}
-
-function syncSpot(max, show) {
-  let spot = form.elements.spot.value;
-  if (spot !== "any" && Number(spot) > max) spot = "any";
-  form.elements.spot.value = spot;
-  for (const button of yourSeat.querySelectorAll("[data-spot]")) {
-    const over = button.dataset.spot !== "any" && Number(button.dataset.spot) > max;
-    button.hidden = over;
-    button.tabIndex = show && !over ? 0 : -1;
-    button.setAttribute("aria-pressed", button.dataset.spot === spot ? "true" : "false");
-  }
 }
 
 function clamp(n, lo, hi) {

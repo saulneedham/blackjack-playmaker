@@ -1,4 +1,4 @@
-import { insuranceCall, isPair, recommend, tag, total } from "./strategy.js?v=2";
+import { insuranceCall, isPair, recommend, tag, total } from "./strategy.js?v=3";
 
 const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K"];
 const SUITS = ["s", "h", "d", "c"];
@@ -38,7 +38,6 @@ export function createSession(options) {
     heldPhase: null,
     heldDeal: false,
     aiStyle: options.aiStyle === "cc" ? "cc" : "n",
-    spot: options.spot,
     sat: null,
     floats: [],
     floatSeq: 0,
@@ -532,10 +531,7 @@ function grade(session, ok, forced, detail) {
 }
 
 function seatSpot(session) {
-  const n = session.seatsWanted;
-  const picked = Number(session.spot);
-  if (picked >= 1 && picked <= n) return picked - 1;
-  return Math.floor(Math.random() * n);
+  return Math.floor(Math.random() * session.seatsWanted);
 }
 
 function shuffle(session) {

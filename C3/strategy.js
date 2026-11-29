@@ -92,7 +92,7 @@ export function isPair(cards) {
 
 export function insuranceCall(tc) {
   const take = tc >= 3;
-  const move = take ? "Take" : "Decline";
+  const move = take ? "Take insurance" : "Decline insurance";
   const kind = take ? "deviation" : "basic";
   const info = "The index is +3.";
   const text = `${move} insurance. ${info} True count is ${signed(tc)}.`;

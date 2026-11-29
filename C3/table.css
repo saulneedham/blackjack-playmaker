@@ -115,45 +115,6 @@ legend {
     transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-#your-seat {
-  display: grid;
-  grid-template-rows: 0fr;
-  margin-top: 0;
-  transition:
-    grid-template-rows 0.46s cubic-bezier(0.22, 1, 0.36, 1),
-    margin-top 0.46s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-#your-seat.open {
-  grid-template-rows: 1fr;
-  margin-top: 10px;
-}
-
-.spot {
-  padding-left: 10px;
-  border-left: 2px solid rgba(242, 212, 138, 0.55);
-  opacity: 0;
-  transform: translateY(-8px);
-  transition: opacity 0.22s ease, transform 0.36s ease;
-}
-
-#your-seat.open .spot {
-  opacity: 1;
-  transform: none;
-  transition:
-    opacity 0.34s ease 0.08s,
-    transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.spot-label {
-  display: block;
-  margin-bottom: 6px;
-  color: #cbbba4;
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
 .who > button,
 .who > .ai-seat {
   flex: 1 1 0;
@@ -649,6 +610,12 @@ header { position: relative; }
   filter: drop-shadow(0 0 8px rgba(242, 212, 138, 0.9));
 }
 
+.seat.you .seat-name {
+  color: #f2d48a;
+  font-weight: 800;
+  font-size: clamp(14px, 24cqw, 20px);
+}
+
 .seat.you-turn { z-index: 4; }
 
 .seat.you-turn .seat-name {
@@ -739,17 +706,24 @@ header { position: relative; }
 
 #actions button { min-width: 88px; padding: 12px 14px; }
 
+#actions .ask {
+  width: 100%;
+  margin: 0 0 2px;
+  color: #f2d48a;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
 #actions form { display: flex; gap: 8px; align-items: end; }
 
 #actions input { width: 90px; background: #17130f; }
 
-.quiet, .keys { color: #b5a48e; }
-
-.keys { margin: 0 16px 16px; font-size: 13px; }
+.quiet { color: #b5a48e; }
 
 @media (max-width: 720px) {
   #table { height: 360px; }
-  #felt { border-radius: 28px; }
   .shoe { top: 12px; right: 12px; }
   .tray { top: 10px; left: 10px; width: 72px; }
   .tray-box { height: 112px; }
@@ -759,9 +733,7 @@ header { position: relative; }
 @media (prefers-reduced-motion: reduce) {
   .card.dealing { animation: none; }
   #who-plays,
-  #your-seat,
   .who,
-  .spot,
   .ai-style,
   .ai-seat > button { transition: none; }
 }
