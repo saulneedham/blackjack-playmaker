@@ -101,7 +101,7 @@ export function insuranceCall(tc) {
 export function recommend(cards, upRank, tc, rules, flags) {
   const hand = total(cards);
   if (hand.bust || hand.sum >= 21) {
-    return { action: "S", text: hand.bust ? "Bust." : "21." };
+    return { action: "S", text: hand.bust ? "Bust." : "21.", deviation: false };
   }
 
   let cell;
@@ -121,7 +121,12 @@ export function recommend(cards, upRank, tc, rules, flags) {
   }
 
   const picked = resolve(cell, tc, rules, flags);
-  return { action: picked.action, text: explain(cards, upRank, tc, cell, picked) };
+  const countedSurrender = picked.why === "surrender" && cell.surrender && cell.surrender.min > -99;
+  return {
+    action: picked.action,
+    text: explain(cards, upRank, tc, cell, picked),
+    deviation: picked.why === "index" || countedSurrender,
+  };
 }
 
 function resolve(cell, tc, rules, flags) {

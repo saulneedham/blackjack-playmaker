@@ -1,4 +1,4 @@
-import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=14";
+import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=15";
 
 const lobby = document.querySelector("#lobby");
 const room = document.querySelector("#room");
@@ -36,6 +36,9 @@ form.addEventListener("submit", (event) => {
 
 const timeValue = document.querySelector("#time-value");
 const whoPlays = document.querySelector("#who-plays");
+const aiStyle = document.querySelector("#ai-style");
+const floats = document.querySelector("#floats");
+const floatNodes = new Map();
 let table = "offline";
 let handMode = "ai";
 
@@ -44,7 +47,7 @@ form.elements.seconds.addEventListener("input", () => {
 });
 
 form.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-table], button[data-mode], button[data-seats]");
+  const button = event.target.closest("button[data-table], button[data-mode], button[data-seats], button[data-style]");
   if (!button) return;
   for (const peer of button.parentElement.querySelectorAll("button")) {
     peer.setAttribute("aria-pressed", peer === button ? "true" : "false");
@@ -52,6 +55,7 @@ form.addEventListener("click", (event) => {
   if (button.dataset.table) table = button.dataset.table;
   if (button.dataset.mode) handMode = button.dataset.mode;
   if (button.dataset.seats) form.elements.seats.value = button.dataset.seats;
+  if (button.dataset.style) form.elements.aiStyle.value = button.dataset.style;
   applyMode();
 });
 
@@ -121,6 +125,8 @@ function sit(options) {
   seen = -1;
   actionsLocked = null;
   flown.clear();
+  for (const node of floatNodes.values()) node.remove();
+  floatNodes.clear();
   lobby.hidden = true;
   room.hidden = false;
   deal(session);
@@ -171,6 +177,36 @@ function render() {
     drawActions();
   }
   actionsLocked = locked;
+  placeFloats();
+}
+
+function placeFloats() {
+  if (!session) return;
+  const box = document.querySelector("#table").getBoundingClientRect();
+  const seats = felt.querySelectorAll(".seat");
+  const live = new Set();
+  for (const floater of session.floats) {
+    live.add(floater.id);
+    const seat = seats[floater.index];
+    if (!seat) continue;
+    let node = floatNodes.get(floater.id);
+    if (!node) {
+      node = document.createElement("div");
+      node.className = "float-note";
+      node.textContent = "Deviation";
+      floats.append(node);
+      floatNodes.set(floater.id, node);
+    }
+    const name = seat.querySelector(".seat-name").getBoundingClientRect();
+    node.style.left = `${name.left + name.width / 2 - box.left}px`;
+    node.style.top = `${name.top - box.top}px`;
+  }
+  for (const [id, node] of floatNodes) {
+    if (!live.has(id)) {
+      node.remove();
+      floatNodes.delete(id);
+    }
+  }
 }
 
 function showPeek(kind) {
@@ -333,13 +369,16 @@ function readForm() {
     seats: clamp(Number(data.get("seats")), 1, 6),
     seconds: clamp(Number(data.get("seconds")), 3, 15),
     mode,
+    aiStyle: data.get("aiStyle") === "cc" ? "cc" : "n",
   };
 }
 
 function applyMode() {
   const multi = Number(form.elements.seats.value) > 1;
   const offline = table === "offline";
+  const ai = offline && multi && handMode === "ai";
   whoPlays.hidden = !(offline && multi);
+  aiStyle.hidden = !ai;
   join.disabled = !offline;
   join.textContent = offline ? "Sit down" : "Coming soon";
   if (!offline) {

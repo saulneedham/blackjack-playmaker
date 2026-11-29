@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>C3</title>
-  <link rel="stylesheet" href="table.css?v=14">
+  <link rel="stylesheet" href="table.css?v=16">
 </head>
 <body>
   <section id="lobby">
@@ -13,6 +13,7 @@
       <p class="sub">Card Counting Companion</p>
       <input type="hidden" name="mode" value="all">
       <input type="hidden" name="seats" value="1">
+      <input type="hidden" name="aiStyle" value="n">
 
       <fieldset>
         <legend>Mode</legend>
@@ -32,9 +33,15 @@
           <button type="button" data-seats="5">5</button>
           <button type="button" data-seats="6">6</button>
         </div>
-        <div class="choice who" id="who-plays" hidden>
-          <button type="button" data-mode="all">Play all hands</button>
-          <button type="button" data-mode="ai" aria-pressed="true">AI players</button>
+        <div id="who-plays" hidden>
+          <div class="choice who">
+            <button type="button" data-mode="all">Play all hands</button>
+            <button type="button" data-mode="ai" aria-pressed="true">AI players</button>
+          </div>
+          <div class="ai-style" id="ai-style" hidden>
+            <button type="button" data-style="n" aria-pressed="true" title="Normal play">N</button>
+            <button type="button" data-style="cc" title="Card counter">CC</button>
+          </div>
         </div>
       </fieldset>
 
@@ -66,6 +73,7 @@
     <div id="rail"><span id="note"></span></div>
     <div id="table">
       <div id="felt"></div>
+      <div id="floats"></div>
       <div id="popup" hidden>
         <div class="popup-card">
           <h2 id="popup-title"></h2>
@@ -78,6 +86,6 @@
     <div id="actions"></div>
     <p class="keys">Keys: H S D P R, and Y or N for insurance</p>
   </section>
-  <script type="module" src="main.js?v=14"></script>
+  <script type="module" src="main.js?v=15"></script>
 </body>
 </html>

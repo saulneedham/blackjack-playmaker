@@ -37,6 +37,9 @@ export function createSession(options) {
     popup: false,
     heldPhase: null,
     heldDeal: false,
+    aiStyle: options.aiStyle === "cc" ? "cc" : "n",
+    floats: [],
+    floatSeq: 0,
     stats: { plays: 0, right: 0, counts: 0, countsRight: 0 },
     rev: 0,
     dealt: 0,
@@ -95,6 +98,7 @@ export function act(session, action, forced = false) {
   hold(session, "act", () => {
     const right = session.pending.action;
     grade(session, forced ? false : chosen === right, forced, session.pending.text);
+    if (session.pending.deviation && chosen === right) noteDeviation(session, session.seatIndex);
     apply(session, seat, index, chosen);
     session.popup = true;
     continueHero(session, seat);
@@ -127,6 +131,7 @@ export function answerInsurance(session, take, forced = false) {
         seat.insurance = 0.5;
       }
     }
+    if (taking && call.take) noteDeviation(session, session.seatIndex);
     session.popup = true;
     peek(session);
   });
@@ -161,6 +166,7 @@ export function answerQuiz(session, raw) {
 }
 
 export function tick(session, dt) {
+  ageFloats(session, dt);
   if (session.flight > 0) {
     session.flight -= dt;
     return;
@@ -307,14 +313,39 @@ function playAiOnce(session) {
   const seat = session.seats[session.seatIndex];
   const index = session.handCursor;
   const hand = seat.hands[index];
-  const choice = recommend(hand.cards, session.dealer[0].rank, trueCount(session), session.rules, flagsFor(session, seat, hand));
+  const choice = aiChoice(session, seat, hand);
   apply(session, seat, index, choice.action);
+  if (choice.deviation) noteDeviation(session, session.seatIndex);
   if (hand.status === "play") {
     beginAi(session);
     return;
   }
   session.handCursor += 1;
   advance(session);
+}
+
+function aiChoice(session, seat, hand) {
+  const flags = flagsFor(session, seat, hand);
+  if (session.aiStyle === "cc") {
+    return recommend(hand.cards, session.dealer[0].rank, trueCount(session), session.rules, flags);
+  }
+  return casualPlay(hand.cards, session.dealer[0].rank);
+}
+
+function casualPlay(cards, upRank) {
+  const hand = total(cards);
+  if (hand.bust || hand.sum >= 21) return { action: "S", deviation: false };
+  const standAt = "23456".includes(upRank) ? 13 : 17;
+  return { action: hand.sum >= standAt ? "S" : "H", deviation: false };
+}
+
+function noteDeviation(session, index) {
+  session.floats.push({ id: session.floatSeq += 1, index, left: 2.6 });
+}
+
+function ageFloats(session, dt) {
+  for (const floater of session.floats) floater.left -= dt;
+  session.floats = session.floats.filter((floater) => floater.left > 0);
 }
 
 function playDealer(session) {
