@@ -1,12 +1,18 @@
-import { act, answerInsurance, answerQuiz, createSession, deal, tick } from "./game.js?v=12";
+import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=13";
 
 const lobby = document.querySelector("#lobby");
 const room = document.querySelector("#room");
 const form = document.querySelector("#sit");
 const felt = document.querySelector("#felt");
-const coach = document.querySelector("#coach");
+const popup = document.querySelector("#popup");
+const popupTitle = document.querySelector("#popup-title");
+const popupDetail = document.querySelector("#popup-detail");
+const popupExtra = document.querySelector("#popup-extra");
+const popupNext = document.querySelector("#popup-next");
+const peek = document.querySelector("#peek");
+const peekPanel = document.querySelector("#peek-panel");
+const peekValue = document.querySelector("#peek-value");
 const actions = document.querySelector("#actions");
-const stats = document.querySelector("#stats");
 const clock = document.querySelector("#clock");
 const note = document.querySelector("#note");
 const join = document.querySelector("#join");
@@ -54,8 +60,29 @@ applyMode();
 document.querySelector("#leave").addEventListener("click", () => {
   cancelAnimationFrame(frame);
   session = null;
+  peekPanel.hidden = true;
   room.hidden = true;
   lobby.hidden = false;
+});
+
+peek.addEventListener("click", () => {
+  if (!session || session.phase === "quiz") return;
+  peekPanel.hidden = !peekPanel.hidden;
+  if (!peekPanel.hidden) showPeek("running");
+});
+
+peekPanel.addEventListener("click", (event) => {
+  const kind = event.target.dataset.peek;
+  if (kind) showPeek(kind);
+});
+
+popupNext.addEventListener("click", () => {
+  if (session) dismiss(session);
+});
+
+popup.addEventListener("submit", (event) => {
+  event.preventDefault();
+  submitCount();
 });
 
 actions.addEventListener("click", (event) => {
@@ -74,6 +101,11 @@ actions.addEventListener("submit", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (session?.popup && session.phase !== "quiz" && (event.key === "Enter" || event.key === "Escape")) {
+    event.preventDefault();
+    dismiss(session);
+    return;
+  }
   if (!session || event.target instanceof HTMLInputElement) {
     if (event.key === "Enter" && session?.phase === "quiz") submitCount();
     return;
@@ -106,7 +138,7 @@ function loop(now) {
 }
 
 function press(action) {
-  if (session.flight > 0 || session.phase === "pause") return;
+  if (session.popup || session.flight > 0 || session.phase === "pause" || session.phase === "feedback") return;
   if (session.phase === "insurance") {
     if (action === "I" || action === "N") answerInsurance(session, action === "I");
     return;
@@ -115,29 +147,39 @@ function press(action) {
 }
 
 function submitCount() {
-  const field = actions.querySelector("input");
+  const field = popup.querySelector("input");
   if (!field) return;
   answerQuiz(session, field.value.trim());
 }
 
 function render() {
   const flying = session.flight > 0;
-  const timed = !flying && (session.phase === "act" || session.phase === "insurance" || session.phase === "quiz" || session.phase === "pause");
+  const cover = session.popup || session.phase === "feedback";
+  const timed = !flying && !cover && (session.phase === "act" || session.phase === "insurance" || session.phase === "quiz" || session.phase === "pause");
   clock.textContent = timed ? String(Math.max(0, Math.ceil(session.clock))) : "";
   clock.classList.toggle("urgent", timed && session.clock <= 2);
-  const locked = flying || session.phase === "pause";
+  peek.disabled = !session || session.phase === "quiz";
+  const locked = flying || session.phase === "pause" || cover;
   if (session.rev !== seen) {
     seen = session.rev;
-    const { plays, right, counts, countsRight } = session.stats;
-    stats.textContent = `Plays ${right}/${plays} · Count ${countsRight}/${counts} · ${money(session.bank)}`;
     note.textContent = session.note;
     drawFelt();
-    drawCoach();
+    drawPopup();
     drawActions();
+    if (!peekPanel.hidden) showPeek(peekPanel.querySelector("[aria-pressed='true']")?.dataset.peek || "running");
   } else if (locked !== actionsLocked) {
     drawActions();
   }
   actionsLocked = locked;
+}
+
+function showPeek(kind) {
+  for (const button of peekPanel.querySelectorAll("[data-peek]")) {
+    button.setAttribute("aria-pressed", button.dataset.peek === kind ? "true" : "false");
+  }
+  const n = kind === "true" ? trueCount(session) : session.running;
+  const label = kind === "true" ? "True count" : "Running count";
+  peekValue.textContent = `${label} ${n > 0 ? `+${n}` : n}`;
 }
 
 function drawFelt() {
@@ -158,7 +200,7 @@ function drawFelt() {
     const turn = seat.you && index === session.seatIndex && (session.phase === "act" || session.phase === "insurance");
     return `<div class="seat${turn ? " turn" : ""}" data-angle="${place.angle}" style="--angle:${place.angle}deg;--drop:${place.drop}px"><div class="seat-name">${name}</div>${hands}</div>`;
   }).join("");
-  felt.innerHTML = `${shoeHtml()}<div class="dealer" data-angle="0"><div class="seat-name">Dealer</div><div class="hand">${dealerCards}</div></div><div class="seats" style="--n:${session.seats.length}">${seats}</div>`;
+  felt.innerHTML = `${trayHtml()}${shoeHtml()}<div class="dealer" data-angle="0"><div class="seat-name">Dealer</div><div class="hand">${dealerCards}</div></div><div class="seats" style="--n:${session.seats.length}">${seats}</div>`;
   flyNewCards();
 }
 
@@ -174,6 +216,13 @@ function shoeHtml() {
   const left = session.shoe.length;
   const thick = Math.max(12, Math.round(52 * left / (session.decks * 52)));
   return `<div class="shoe"><div class="shoe-stack" id="shoe-stack" style="height:${thick}px"></div><span class="shoe-count">${left}</span></div>`;
+}
+
+function trayHtml() {
+  const full = session.decks * 52;
+  const thick = session.discarded <= 0 ? 0 : Math.max(6, Math.round(58 * session.discarded / full));
+  const stack = thick ? `<div class="tray-stack" style="height:${thick}px"></div>` : "";
+  return `<div class="tray"><div class="tray-well">${stack}</div><span class="tray-label">Discard</span></div>`;
 }
 
 function flyNewCards() {
@@ -204,18 +253,30 @@ function flyNewCards() {
   });
 }
 
-function drawCoach() {
-  if (!session.coach) {
-    coach.innerHTML = `<p class="quiet">Play the count, then the hand.</p>`;
+function drawPopup() {
+  const quiz = session.phase === "quiz";
+  const open = quiz || (session.popup && session.coach);
+  popup.hidden = !open;
+  popupExtra.innerHTML = "";
+  if (!open) return;
+  popupNext.hidden = quiz;
+  if (quiz) {
+    popupTitle.textContent = session.quizKind === "true" ? "What's the true count?" : "What's the running count?";
+    popupTitle.className = "";
+    popupDetail.textContent = "Every card that has come out counts. Use the shoe and the discard tray.";
+    const form = document.createElement("form");
+    form.innerHTML = `<input name="count" inputmode="numeric" autocomplete="off" aria-label="Count">`;
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.textContent = "Answer";
+    form.append(submit);
+    popupExtra.append(form);
+    form.elements.count.focus();
     return;
   }
-  coach.className = session.coach.ok ? "ok" : "bad";
-  coach.innerHTML = "";
-  const title = document.createElement("strong");
-  const detail = document.createElement("span");
-  title.textContent = session.coach.title;
-  detail.textContent = session.coach.detail;
-  coach.append(title, detail);
+  popupTitle.textContent = session.coach.title;
+  popupTitle.className = session.coach.ok ? "ok" : "bad";
+  popupDetail.textContent = session.coach.detail;
 }
 
 function drawActions() {
@@ -236,15 +297,6 @@ function drawActions() {
       button("Surrender", "R", waiting || !legal.R),
     );
     return;
-  }
-  if (session.phase === "quiz") {
-    const quiz = document.createElement("form");
-    quiz.innerHTML = `<label>Running count <input name="count" inputmode="numeric" autocomplete="off"></label>`;
-    const submit = button("Answer", "count");
-    submit.type = "submit";
-    quiz.append(submit);
-    actions.append(quiz);
-    quiz.elements.count.focus();
   }
 }
 

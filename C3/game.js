@@ -30,6 +30,13 @@ export function createSession(options) {
     handCursor: 0,
     settled: 0,
     quizDue: false,
+    quizAt: 0,
+    quizEvery: 20 + Math.floor(Math.random() * 21),
+    quizKind: Math.random() < 0.5 ? "running" : "true",
+    discarded: 0,
+    popup: false,
+    heldPhase: null,
+    heldDeal: false,
     stats: { plays: 0, right: 0, counts: 0, countsRight: 0 },
     rev: 0,
     dealt: 0,
@@ -89,8 +96,22 @@ export function act(session, action, forced = false) {
     const right = session.pending.action;
     grade(session, forced ? false : chosen === right, forced, session.pending.text);
     apply(session, seat, index, chosen);
+    session.popup = true;
     continueHero(session, seat);
   });
+}
+
+export function dismiss(session) {
+  if (!session.popup) return;
+  session.popup = false;
+  session.coach = null;
+  const phase = session.heldPhase;
+  const dealNext = session.heldDeal;
+  session.heldPhase = null;
+  session.heldDeal = false;
+  session.rev += 1;
+  if (phase) pose(session, phase);
+  else if (dealNext) afterPause(session);
 }
 
 export function answerInsurance(session, take, forced = false) {
@@ -106,6 +127,7 @@ export function answerInsurance(session, take, forced = false) {
         seat.insurance = 0.5;
       }
     }
+    session.popup = true;
     peek(session);
   });
 }
@@ -114,17 +136,27 @@ export function answerQuiz(session, raw) {
   if (session.phase !== "quiz" && session.phase !== "working") return;
   const text = String(raw ?? "").trim();
   const guess = Number(text);
-  const actual = session.running;
+  const running = session.running;
+  const truth = trueCount(session);
+  const askingTrue = session.quizKind === "true";
+  const actual = askingTrue ? truth : running;
   const ok = text !== "" && guess === actual;
   session.stats.counts += 1;
   if (ok) session.stats.countsRight += 1;
+  const decksLeft = Math.max((session.shoe.length + (session.hole === "down" ? 1 : 0)) / 52, 0.25);
   session.coach = {
     ok,
     title: ok ? "Count is right" : "Count is off",
-    detail: `Running count is ${signed(actual)}. True count is ${signed(trueCount(session))}.`,
+    detail: askingTrue
+      ? `True count is ${signed(truth)}. Running count ${signed(running)} divided by ${decksLeft.toFixed(1)} decks left.`
+      : `Running count is ${signed(running)}.`,
   };
-  session.phase = "show";
-  session.clock = 1.7;
+  session.quizAt = session.dealt;
+  session.quizEvery = 20 + Math.floor(Math.random() * 21);
+  session.quizKind = Math.random() < 0.5 ? "running" : "true";
+  session.popup = true;
+  session.heldDeal = true;
+  session.phase = "feedback";
   session.rev += 1;
 }
 
@@ -177,6 +209,12 @@ function expire(session) {
 }
 
 function afterPause(session) {
+  if (session.popup) {
+    session.heldDeal = true;
+    session.phase = "feedback";
+    session.rev += 1;
+    return;
+  }
   if (session.quizDue) {
     session.quizDue = false;
     pose(session, "quiz");
@@ -198,6 +236,7 @@ function peek(session) {
         title: "Dealer blackjack",
         detail: "The hole card makes blackjack. No play on this hand.",
       };
+      session.popup = true;
     }
     settle(session);
     return;
@@ -276,7 +315,8 @@ function settle(session) {
   session.bank = roundMoney(session.bank);
   if (session.bank < 1) session.bank = 100;
   session.settled += 1;
-  session.quizDue = session.settled % 3 === 0;
+  session.discarded += cardsOnTable(session);
+  if (session.dealt - session.quizAt >= session.quizEvery) session.quizDue = true;
   session.phase = "show";
   session.clock = 1.7;
   session.pending = null;
@@ -318,6 +358,13 @@ function dealerHits(session) {
 }
 
 function pose(session, phase) {
+  if (session.popup && phase !== "quiz") {
+    session.heldPhase = phase;
+    session.phase = "feedback";
+    markFlight(session);
+    session.rev += 1;
+    return;
+  }
   session.phase = phase;
   session.clock = phase === "quiz" ? Math.max(session.seconds, 8) : session.seconds;
   if (phase === "insurance") {
@@ -423,7 +470,16 @@ function shuffle(session) {
   session.shoe = cards;
   session.cut = Math.floor(cards.length * 0.25);
   session.running = 0;
+  session.discarded = 0;
   session.note = "New shoe. Running count is zero.";
+}
+
+function cardsOnTable(session) {
+  let n = session.dealer.length;
+  for (const seat of session.seats) {
+    for (const hand of seat.hands) n += hand.cards.length;
+  }
+  return n;
 }
 
 function draw(session, options = {}) {
