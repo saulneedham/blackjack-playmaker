@@ -1,4 +1,5 @@
 import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=21";
+import { total } from "./strategy.js?v=4";
 
 const lobby = document.querySelector("#lobby");
 const room = document.querySelector("#room");
@@ -231,17 +232,18 @@ function showPeek(kind) {
 }
 
 function drawFelt() {
+  const dealerSeen = session.hole === "seen";
   const dealerCards = session.dealer.map((card, index) => {
-    const hidden = index === 1 && session.hole !== "seen";
+    const hidden = index === 1 && !dealerSeen;
     return cardHtml(card, hidden);
   }).join("");
+  const dealerValue = dealerSeen ? session.dealer : session.dealer.slice(0, 1);
   const layout = seatLayout(session.seats.length);
   const seats = session.seats.map((seat, index) => {
     const place = layout(index);
     const hands = seat.hands.map((hand) => {
       const cards = hand.cards.map((card) => cardHtml(card, false)).join("");
-      const mark = hand.outcome ? `<span class="outcome">${hand.outcome}</span>` : "";
-      return `<div class="hand">${cards}${mark}</div>`;
+      return `<div class="hand"><div class="cards">${cards}</div>${tallyHtml(hand.cards, hand.status, hand.outcome)}</div>`;
     }).join("");
     const alone = session.seats.filter((item) => item.you).length === 1;
     const name = seat.you && alone ? "You" : `Seat ${index + 1}`;
@@ -252,7 +254,7 @@ function drawFelt() {
     const classes = ["seat", seat.you ? "you" : "", turn ? "turn" : "", yours ? "you-turn" : ""].filter(Boolean).join(" ");
     return `<div class="${classes}" data-angle="${place.angle}" style="--angle:${place.angle}deg;--drop:${place.drop}px"><div class="seat-name">${name}</div><div class="hands">${hands}</div></div>`;
   }).join("");
-  felt.innerHTML = `${trayHtml()}${shoeHtml()}<div class="dealer" data-angle="0"><div class="seat-name">Dealer</div><div class="hand">${dealerCards}</div></div><div class="seats" style="--n:${session.seats.length}">${seats}</div>`;
+  felt.innerHTML = `${trayHtml()}${shoeHtml()}<div class="dealer" data-angle="0"><div class="seat-name">Dealer</div><div class="hand"><div class="cards">${dealerCards}</div>${dealerValue.length ? tallyHtml(dealerValue, "", "") : ""}</div></div><div class="seats" style="--n:${session.seats.length}">${seats}</div>`;
   flyNewCards();
 }
 
@@ -396,6 +398,16 @@ function button(label, action, disabled = false) {
   node.textContent = label;
   node.disabled = disabled;
   return node;
+}
+
+function tallyHtml(cards, status, outcomeText) {
+  if (outcomeText) {
+    const bad = outcomeText === "Bust" || outcomeText === "Lose";
+    return `<span class="tally${bad ? " bad" : " end"}">${outcomeText}</span>`;
+  }
+  const value = total(cards);
+  if (status === "bust" || value.bust) return `<span class="tally bad">Bust</span>`;
+  return `<span class="tally">${value.sum}</span>`;
 }
 
 function cardHtml(card, hidden) {
