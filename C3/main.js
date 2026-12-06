@@ -1,4 +1,4 @@
-import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=21";
+import { act, answerInsurance, answerQuiz, createSession, deal, dismiss, tick, trueCount } from "./game.js?v=22";
 import { total } from "./strategy.js?v=4";
 
 const lobby = document.querySelector("#lobby");
@@ -17,6 +17,7 @@ const peekPanel = document.querySelector("#peek-panel");
 const peekValue = document.querySelector("#peek-value");
 const actions = document.querySelector("#actions");
 const clock = document.querySelector("#clock");
+const countLive = document.querySelector("#count-live");
 const note = document.querySelector("#note");
 const join = document.querySelector("#join");
 
@@ -176,6 +177,11 @@ function render() {
   const timed = !flying && !cover && (session.phase === "act" || session.phase === "insurance" || session.phase === "quiz" || session.phase === "pause");
   clock.textContent = timed ? String(Math.max(0, Math.ceil(session.clock))) : "";
   clock.classList.toggle("urgent", timed && session.clock <= 2);
+  countLive.hidden = !session.showCount;
+  if (session.showCount) {
+    const n = session.running;
+    countLive.textContent = n > 0 ? `Count +${n}` : `Count ${n}`;
+  }
   peek.disabled = !session || session.phase === "quiz";
   const locked = flying || session.phase === "pause" || cover;
   if (session.rev !== seen) {
@@ -407,6 +413,7 @@ function tallyHtml(cards, status, outcomeText) {
   }
   const value = total(cards);
   if (status === "bust" || value.bust) return `<span class="tally bad">Bust</span>`;
+  if (!session.showTotals) return "";
   return `<span class="tally">${value.sum}</span>`;
 }
 
@@ -431,6 +438,8 @@ function readForm() {
     seconds: clamp(Number(data.get("seconds")), 3, 15),
     mode,
     aiStyle: data.get("aiStyle") === "cc" ? "cc" : "n",
+    totals: form.elements.totals.checked,
+    count: form.elements.count.checked,
   };
 }
 

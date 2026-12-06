@@ -74,13 +74,11 @@ legend {
 }
 
 .choice.seats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  flex-wrap: nowrap;
 }
 
 .choice.seats button {
-  width: 100%;
+  flex: 1 1 0;
   height: 40px;
   padding: 0;
 }
@@ -228,6 +226,35 @@ legend {
   text-align: right;
 }
 
+.ticks {
+  display: flex;
+  gap: 8px;
+}
+
+.tick {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #8c7352;
+  border-radius: 4px;
+  background: #2a241c;
+  cursor: pointer;
+}
+
+.tick input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: #f2d48a;
+  background: transparent;
+  border: 0;
+}
+
 #actions, header {
   display: flex;
   flex-wrap: wrap;
@@ -270,6 +297,15 @@ header {
 }
 
 #peek { margin-right: auto; }
+
+#count-live {
+  margin-right: auto;
+  color: #f2d48a;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+#room:has(#count-live:not([hidden])) #peek { margin-right: 0; }
 
 #peek-panel {
   position: absolute;

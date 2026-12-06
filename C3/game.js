@@ -1,4 +1,4 @@
-import { insuranceCall, isPair, recommend, tag, total } from "./strategy.js?v=3";
+import { insuranceCall, isPair, recommend, tag, total } from "./strategy.js?v=4";
 
 const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K"];
 const SUITS = ["s", "h", "d", "c"];
@@ -32,7 +32,9 @@ export function createSession(options) {
     quizDue: false,
     quizAt: 0,
     quizEvery: 20 + Math.floor(Math.random() * 21),
-    quizKind: Math.random() < 0.5 ? "running" : "true",
+    showTotals: options.totals !== false,
+    showCount: !!options.count,
+    quizKind: options.count ? "true" : (Math.random() < 0.5 ? "running" : "true"),
     discarded: 0,
     popup: false,
     heldPhase: null,
@@ -167,7 +169,7 @@ export function answerQuiz(session, raw) {
   };
   session.quizAt = session.dealt;
   session.quizEvery = 20 + Math.floor(Math.random() * 21);
-  session.quizKind = Math.random() < 0.5 ? "running" : "true";
+  session.quizKind = session.showCount ? "true" : (Math.random() < 0.5 ? "running" : "true");
   session.popup = true;
   session.heldDeal = true;
   session.phase = "feedback";
