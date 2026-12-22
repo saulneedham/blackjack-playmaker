@@ -11,8 +11,16 @@ Playmaker v1 – Combines counter and strategy calculator into one interface.
 
 Playmaker v2 – Final version using 2D tables and true count deviations for optimal advice.
 
+C3 (Card Counting Companion) – Browser-based blackjack practice table built using Cursor, with card counting, basic strategy coaching, and AI players.
+
 ## 🛠 Built With
 
 Python
 
 Tkinter
+
+HTML
+
+CSS
+
+JavaScript
